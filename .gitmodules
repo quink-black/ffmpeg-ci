@@ -49,3 +49,7 @@
 [submodule "vvenc"]
 	path = third_party/vvenc
 	url = https://github.com/fraunhoferhhi/vvenc.git
+[submodule "nv-codec-headers"]
+	path = third_party/nv-codec-headers
+	url = https://code.ffmpeg.org/FFmpeg/nv-codec-headers.git
+	branch = sdk/13.0

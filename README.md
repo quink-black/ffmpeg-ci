@@ -58,6 +58,8 @@ FFmpeg 的构建目录位于 `build/native/ffmpeg/`。入口根据 FFmpeg 源码
 
 每个库在 `build/native/deps/` 下有独立的构建目录和安装前缀。入口根据源码版本、Git 已跟踪的修改、构建选项、工具链和上游依赖选择缓存条目。对于 Git 中新增的依赖源码，可以用 `git add -N` 将其纳入缓存计算。库安装成功后，其他 FFmpeg worktree 就可以复用同一个依赖。若安装中断，下次运行会重新构建该条目。
 
+在 FFmpeg 支持 NVIDIA 硬件编解码的平台上，默认依赖包含 `ffnvcodec`，即 FFmpeg 维护的 NVIDIA Video Codec SDK 头文件。入口安装这些头文件后向 FFmpeg 传入 `--enable-ffnvcodec`，FFmpeg 随后自动探测并启用 NVENC、NVDEC 和 CUVID。头文件的 SDK 版本决定运行时所需的最低驱动版本：子模块跟踪的分支记录在 `.gitmodules` 中，驱动要求写在 `third_party/nv-codec-headers/README` 里。如果驱动低于该要求，可以在子模块中检出更早的 `sdk/*` 分支，入口会按新的源码版本重新安装头文件并重新配置 FFmpeg。
+
 FFmpeg 会优先使用为本次构建选中的缓存库。可选功能还可以从 `--extra-prefix`、仓库的 `install/` 和系统 pkg-config 路径发现。`--deps none` 跳过托管库的构建，而 `--no-optional-libs` 跳过这些额外的功能探测。要同时关闭 FFmpeg 自己的系统依赖自动探测，可再传入 `--configure-arg=--disable-autodetect`。
 
 可以通过系统包管理器安装 FreeType 和 Fontconfig 的开发包。构建入口通过 pkg-config 探测并启用可链接的版本。

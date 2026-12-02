@@ -95,6 +95,46 @@ class BuildStateTests(unittest.TestCase):
         names = dependencies.select('libplacebo,cms,vulkan_loader')
         self.assertEqual(names, ['cms', 'vulkan_header', 'vulkan_loader', 'libplacebo'])
 
+    def test_ffnvcodec_follows_ffmpeg_target_support(self):
+        for system, arch, windows, expected in (
+            ('Linux', 'x86_64', False, True),
+            ('Linux', 'aarch64', False, True),
+            ('FreeBSD', 'amd64', False, True),
+            ('FreeBSD', 'arm64', False, False),
+            ('Darwin', 'arm64', False, False),
+            ('Darwin', 'x86_64', False, False),
+            ('MINGW64_NT-10.0', 'x86_64', True, True),
+        ):
+            with (
+                self.subTest(system=system, arch=arch),
+                patch.object(dependencies.platform, 'system', return_value=system),
+                patch.object(dependencies, 'ARCH', arch),
+                patch.object(dependencies, 'WINDOWS', windows),
+            ):
+                self.assertEqual(dependencies.supported('ffnvcodec'), expected)
+
+    def test_make_recipe_installs_each_prefix_from_a_copy(self):
+        makefile = ("install:\n"
+                    "\t@echo 'prefix=$(PREFIX)' > ffnvcodec.pc\n"
+                    "\t@mkdir -p '$(PREFIX)/lib/pkgconfig'\n"
+                    "\t@cp ffnvcodec.pc '$(PREFIX)/lib/pkgconfig'\n")
+        env = common.build_environment()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / 'source'
+            source.mkdir()
+            (source / 'Makefile').write_text(makefile)
+            for name in ('first', 'second'):
+                directory = root / name
+                directory.mkdir()
+                prefix = directory / 'prefix'
+                with contextlib.redirect_stdout(io.StringIO()):
+                    dependencies.build_recipe('ffnvcodec', dependencies.DEPENDENCIES['ffnvcodec'],
+                                              source, directory, prefix, env, 1, [], {})
+                self.assertEqual((prefix / 'lib' / 'pkgconfig' / 'ffnvcodec.pc').read_text(),
+                                 f'prefix={prefix}\n')
+            self.assertEqual([path.name for path in source.iterdir()], ['Makefile'])
+
     def test_git_source_identity_includes_revision_and_tracked_changes(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()

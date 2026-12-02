@@ -15,6 +15,11 @@ from libraries import DEPENDENCIES
 def supported(name):
     if name in ('davs2', 'xavs2'):
         return platform.system() in ('Darwin', 'Linux') and not WINDOWS and ARCH in ('x86_64', 'amd64')
+    if name == 'ffnvcodec':
+        # FFmpeg's configure disables the NVIDIA code on every other target.
+        if ARCH in ('x86_64', 'amd64', 'i386', 'i686'):
+            return WINDOWS or platform.system() in ('Linux', 'FreeBSD')
+        return ARCH in ('aarch64', 'arm64', 'ppc64le') and (WINDOWS or platform.system() == 'Linux')
     return True
 
 
@@ -187,7 +192,7 @@ def meson_python(env):
 def build_recipe(name, dep, source, directory, prefix, env, jobs, options, requirements):
     build_dir = directory / 'build'
     aom_x86 = name == 'aom' and ARCH in ('x86_64', 'amd64', 'i386', 'i686', 'x86')
-    if aom_x86 or dep.backend in ('cmake-copy', 'davs2', 'autogen'):
+    if aom_x86 or dep.backend in ('cmake-copy', 'davs2', 'autogen', 'make'):
         copied = directory / 'source'
         copy_source(source, copied)
         source = copied
@@ -230,6 +235,8 @@ def build_recipe(name, dep, source, directory, prefix, env, jobs, options, requi
         build_dir.mkdir()
         run([source / 'configure', f'--prefix={prefix}', *options], cwd=build_dir, env=env)
         make(env, jobs, build_dir, 'install')
+    elif dep.backend == 'make':
+        make(env, jobs, source, f'PREFIX={prefix}', *options, 'install')
     else:
         raise BuildError(f'Unknown build backend {dep.backend!r} for {name}')
 
@@ -242,7 +249,7 @@ def resolve(names, env, jobs, *, build=True):
         source = (ROOT / 'third_party' / dep.source).resolve()
         check = {'cmake': 'CMakeLists.txt', 'cmake-copy': 'CMakeLists.txt', 'x265': 'CMakeLists.txt',
                  'meson': 'meson.build', 'davs2': 'build/linux/configure',
-                 'autogen': 'autogen.sh', 'configure': 'configure'}
+                 'autogen': 'autogen.sh', 'configure': 'configure', 'make': 'Makefile'}
         if not (source / check[dep.backend]).is_file():
             if not build:
                 continue

@@ -201,6 +201,12 @@ def external_options(configure, env, directory, managed, prefixes, asan, optiona
         if dep.feature and (name in managed or optional):
             enable(dep.module, dep.feature, True)
 
+    if 'ffnvcodec' in managed:
+        # Requesting it stops configure when the headers are unusable, instead of
+        # silently building without NVENC and NVDEC.
+        config.append('--enable-ffnvcodec')
+        modules.append('ffnvcodec')
+
     if optional:
         for module, feature, static in OPTIONAL_LIBS:
             if (feature != 'libopencv' or not asan) and enable(module, feature, static):
