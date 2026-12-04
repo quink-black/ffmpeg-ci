@@ -197,7 +197,11 @@ def external_options(configure, env, directory, managed, prefixes, asan, optiona
             return True
         return False
 
+    disable_vulkan = asan and nvidia_vulkan_icd(env)
     for name, dep in DEPENDENCIES.items():
+        if disable_vulkan and name == 'libplacebo':
+            # ffplay's libplacebo renderer needs libavutil's Vulkan support.
+            continue
         if dep.feature and (name in managed or optional):
             enable(dep.module, dep.feature, True)
 
@@ -224,9 +228,9 @@ def external_options(configure, env, directory, managed, prefixes, asan, optiona
             # Unused OpenCV modules can load a second copy of FFmpeg via videoio.
             ldflags.append('-Wl,-dead_strip_dylibs')
 
-    if asan and nvidia_vulkan_icd(env):
+    if disable_vulkan:
         config.append('--disable-vulkan')
-        print('ASan build: Vulkan disabled because an NVIDIA ICD is active.', flush=True)
+        print('ASan build: NVIDIA ICD detected, disabling Vulkan and libplacebo by default.', flush=True)
     elif optional or 'vulkan_loader' in managed:
         if pkg_config(env, '--exists', 'vulkan').returncode == 0:
             config.append('--enable-vulkan')

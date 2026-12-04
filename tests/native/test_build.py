@@ -37,6 +37,40 @@ class BuildStateTests(unittest.TestCase):
         self.assertEqual(link_args[1:5], ['-Lenv', '-Lfirst', '-Lsecond', '-Lexe'])
         self.assertIn('-fsanitize=address', link_args)
 
+    def test_libplacebo_follows_asan_vulkan_policy(self):
+        configure = '--enable-libplacebo  enable libplacebo\n'
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            archive = str(directory / 'libplacebo.a')
+            pkg = SimpleNamespace(returncode=0, stdout=shlex.quote(archive))
+            env = {'PATH': ''}
+            for asan, nvidia, optional, vulkan in (
+                (True, True, False, False),
+                (True, True, True, False),
+                (True, False, False, True),
+                (False, True, False, True),
+            ):
+                managed = {} if optional else {'libplacebo': directory, 'vulkan_loader': directory}
+                with (
+                    self.subTest(asan=asan, nvidia=nvidia, optional=optional),
+                    contextlib.redirect_stdout(io.StringIO()),
+                    patch.object(ffmpeg, 'nvidia_vulkan_icd', return_value=nvidia),
+                    patch.object(ffmpeg, 'probe_pkg', return_value=True),
+                    patch.object(ffmpeg, 'pkg_config', return_value=pkg),
+                    patch.object(ffmpeg, 'pkg_metadata') as metadata,
+                    patch.object(ffmpeg.shutil, 'which', return_value=None),
+                ):
+                    flags, _, _, libraries, _, _ = ffmpeg.external_options(
+                        configure, env, directory, managed, [], asan, optional)
+                    if vulkan:
+                        self.assertEqual(flags, ['--enable-libplacebo', '--enable-vulkan'])
+                        self.assertEqual(libraries, [archive])
+                        metadata.assert_called_once_with(env, ['libplacebo', 'vulkan'])
+                    else:
+                        self.assertEqual(flags, ['--disable-vulkan'])
+                        self.assertEqual(libraries, [])
+                        metadata.assert_called_once_with(env, [])
+
     def test_windows_gcc_missing_asan_runtime(self):
         def check(command, **kwargs):
             if command[0] == 'c++' and '-fsanitize=address' in command:
